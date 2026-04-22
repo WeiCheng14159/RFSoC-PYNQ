@@ -37,3 +37,9 @@ thumbs.db
 *.xsa
 *.bit
 *.hwh
+
+# Board Support Packages (large binaries, user must download separately)
+bsp/*.bsp
+
+# Built SD images
+*.img
