@@ -1,6 +1,8 @@
-SRC_URI_append = " file://platform-top.h"
+# PetaLinux 2022.1 is Yocto Honister, which requires ':' override syntax --
+# '_append'/'_prepend' are no longer recognised as overrides and would be
+# silently parsed as plain variable names.
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
 SRC_URI += "file://bsp.cfg \
             file://ethernet.cfg \
             "
-
-FILESEXTRAPATHS_prepend := "${THISDIR}/files:"

@@ -1,5 +1,7 @@
+# PetaLinux 2022.1 is Yocto Honister -- see the u-boot bbappend for why this
+# uses ':' rather than '_' override syntax.
+FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+
+# bsp.cfg is supplied by the BSP's own meta-user layer, not this directory.
 SRC_URI += " file://bsp.cfg"
 SRC_URI += " file://i2c.cfg"
-
-FILESEXTRAPATHS_prepend := "${THISDIR}/${PN}:"
-
