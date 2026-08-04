@@ -22,7 +22,6 @@ This will install the package to your system.
 pip3 install .
 ```
 
-Copyright (C) 2021-2022 Xilinx, Inc
-Copyright (C) 2022-2025 Advanced Micro Devices, Inc
+Copyright (C) 2021 Xilinx, Inc
 
 SPDX-License-Identifier: BSD-3-Clause
