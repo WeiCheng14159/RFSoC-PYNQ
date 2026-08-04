@@ -44,6 +44,8 @@ RUN apt-get install -y --no-install-recommends \
         screen tftpd-hpa wget xvfb xz-utils zstd \
         # --- PetaLinux 2020.2 installer sanity-checks ncurses5 (not 6) ---
         libncurses5 libncurses5-dev libswt-gtk-4-java tofrodos \
+        # --- xsct (Vitis) needs xlsclients to start headlessly ---
+        x11-utils \
         # --- i386 variants needed by PetaLinux / Vitis 32-bit binaries ---
         zlib1g:i386 libncurses5:i386 libtinfo5:i386 libstdc++6:i386 \
     && locale-gen en_US.UTF-8 \
@@ -65,6 +67,11 @@ RUN mkdir -p /opt/qemu /opt/crosstool-ng /opt/Xilinx \
 
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}
+
+# GitHub turned off the unauthenticated git:// protocol in 2022, but several
+# Yocto 2020.2 recipes (lz4-native, ...) still fetch over it. Rewrite to HTTPS
+# so bitbake's git fetcher can reach them.
+RUN git config --global url."https://github.com/".insteadOf "git://github.com/"
 
 # PATH includes the /opt toolchains once they are installed.
 ENV PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/local/bin:/usr/bin:/bin
