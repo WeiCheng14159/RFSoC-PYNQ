@@ -3,6 +3,8 @@ From: Josh Goldsmith <josh.goldsmith@amd.com>
 Date: Wed, 13 Aug 2025 07:42:55 +0100
 Subject: [PATCH] read from at24mac402 extended memory
 
+<i2c.h> is already present in v2020.2 board.c; only add the function
+and the call site.
 ---
  board/xilinx/common/board.c | 40 +++++++++++++++++++++++++++++++++++++
  1 file changed, 40 insertions(+)
@@ -11,19 +13,10 @@ diff --git a/board/xilinx/common/board.c b/board/xilinx/common/board.c
 index 9641ed307b7..81f38bcaf0b 100644
 --- a/board/xilinx/common/board.c
 +++ b/board/xilinx/common/board.c
-@@ -34,6 +34,8 @@
- 
- #include "fru.h"
- 
-+#include <i2c.h>   /* i2c_get_chip_for_busnum, dm_i2c_read */
-+
- #if IS_ENABLED(CONFIG_EFI_HAVE_CAPSULE_SUPPORT)
- struct efi_fw_image fw_images[] = {
- #if defined(XILINX_BOOT_IMAGE_GUID)
-@@ -406,6 +408,33 @@ static int env_set_by_index(const char *name, int index, char *data)
+@@ -406,6 +406,33 @@ static int env_set_by_index(const char *name, int index, char *data)
  	return env_set(var, data);
  }
- 
+
 +static int rfsoc4x2_read_fixed_mac(u8 mac[ETH_ALEN])
 +{
 +    struct udevice *dev;
@@ -54,10 +47,10 @@ index 9641ed307b7..81f38bcaf0b 100644
  int board_late_init_xilinx(void)
  {
  	u32 ret = 0;
-@@ -493,6 +522,17 @@ int board_late_init_xilinx(void)
+@@ -493,6 +520,17 @@ int board_late_init_xilinx(void)
  		}
  	}
- 
+
 +    /* If no valid ethaddr was set by FRU/DT, read the hard-coded EEPROM */
 +    u8 mac[ETH_ALEN];
 +    uchar cur[ETH_ALEN];
@@ -71,7 +64,6 @@ index 9641ed307b7..81f38bcaf0b 100644
 +
  	if (ret)
  		printf("%s: Saving run time variables FAILED\n", __func__);
- 
--- 
-2.49.0.windows.1
 
+--
+2.49.0.windows.1

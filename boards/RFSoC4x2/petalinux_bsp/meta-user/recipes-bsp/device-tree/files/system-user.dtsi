@@ -42,7 +42,7 @@
 };
 
 
-&psgtr {
+&serdes {
       /* dp 0-1, usb0, usb1 */
       clocks = <&usb_clk>, <&dp_clk>;
       clock-names = "ref0", "ref1";
@@ -52,13 +52,13 @@
 };
 
 &zynqmp_dpsub {
-	phys = <&psgtr 1 PHY_TYPE_DP 0 1>, <&psgtr 0 PHY_TYPE_DP 1 1>;
+	phys = <&serdes 1 PHY_TYPE_DP 0 1>, <&serdes 0 PHY_TYPE_DP 1 1>;
 };
 
 &usb0 {
 	status = "okay";
         phy-names = "usb3-phy";
-	phys = <&psgtr 2 PHY_TYPE_USB3 0 0>;
+	phys = <&serdes 2 PHY_TYPE_USB3 0 0>;
 };
 
 &dwc3_0 {
@@ -71,7 +71,7 @@
 &usb1 {
 	status = "okay";
 	phy-names = "usb3-phy";
-	phys = <&psgtr 3 PHY_TYPE_USB3 1 0>;
+	phys = <&serdes 3 PHY_TYPE_USB3 1 0>;
 };
 
 &dwc3_1 {
