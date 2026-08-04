@@ -67,7 +67,8 @@ ifneq ($(wildcard $(BASE_OVERLAY_PATH)),)
 endif
 
 ${IMAGE}:
-	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD}
+	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD} \
+		PREBUILT=${PREBUILT_ROOTFS_DST}
 	mv ${CURDIR}/pynq/sdbuild/output/${BOARD}-${VERSION}.img ${IMAGE}
 
 .PHONY: clean
