@@ -1,33 +1,35 @@
 # Copyright (C) 2022 Xilinx, Inc
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# RFSoC-PYNQ v2.7.0 build orchestrator. Pair with Vivado/Vitis 2020.2,
-# PetaLinux 2020.2, QEMU 5.2.0 static, and crosstool-ng 1.24.0 (see the
-# docker/v2.7.0/ container for a known-good environment).
+# RFSoC-PYNQ v3.0.1 build orchestrator. Pair with Vivado/Vitis 2022.1,
+# PetaLinux 2022.1, and QEMU 5.2.0 (see docker/v3.0.1/ for a known-good
+# environment).
 
-VERSION := 2.7.0
+VERSION := 3.0.1
 IMAGE := ${BOARD}-${VERSION}.img
 
-# Where sdbuild expects the prebuilt PYNQ artifacts.
+# sdbuild v3.x reads the prebuilt artifacts straight out of prebuilt/ via
+# PYNQ_ROOTFS / PYNQ_SDIST, so these just have to land at the right names.
 PREBUILT_ROOTFS_DST := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_rootfs.aarch64.tar.gz
 PREBUILT_SDIST_DST  := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_sdist.tar.gz
 
-# Source for the v2.7.0 tarballs. Override on the command line if your local
-# copies live elsewhere, e.g. `make BOARD=ZCU216 PREBUILT_SRC_DIR=/path`.
+# Source for the v3.0.1 tarballs. Override on the command line if your local
+# copies live elsewhere, e.g. `make BOARD=ZCU208 PREBUILT_SRC_DIR=/path`.
 PREBUILT_SRC_DIR    ?= /home/pynq/ZCU216-PYNQ/PYNQ_rootfs
-PREBUILT_SDIST_SRC  := ${PREBUILT_SRC_DIR}/pynq-2.7.0.tar.gz
-PREBUILT_ROOTFS_SRC := ${PREBUILT_SRC_DIR}/focal.aarch64.2.7.0_2021_11_17.tar.gz
+PREBUILT_SDIST_SRC  := ${PREBUILT_SRC_DIR}/pynq-3.0.1.tar.gz
+PREBUILT_ROOTFS_SRC := ${PREBUILT_SRC_DIR}/jammy.aarch64.3.0.1.tar.gz
 
 BSP_DST             := ${CURDIR}/boards/${BOARD}/${BOARD}.bsp
+
+# The board BSPs are committed as symlinks into the gitignored bsp/ directory,
+# so test readability rather than $(wildcard): wildcard globs on the directory
+# entry and happily matches a symlink whose target was never downloaded.
+BSP_PRESENT         := $(shell test -r $(BSP_DST) && echo yes)
+BSP_TARGET_PATH     := $(shell readlink $(BSP_DST) 2>/dev/null)
 BASE_OVERLAY_PATH   := ${CURDIR}/boards/${BOARD}/base
 BASE_OVERLAY        := ${BASE_OVERLAY_PATH}/base.bit
 
-# Per-board extra PLL configs (e.g. ZCU216's LMK04828 / LMX2594). If present,
-# merged into the PYNQ xrfclk package before sdbuild runs.
-TICS_DIR            := ${CURDIR}/boards/${BOARD}/tics
-XRFCLK_DIR          := ${CURDIR}/pynq/sdbuild/packages/xrfclk/package/xrfclk
-
-all: checkenv_rfsocpynq ${PREBUILT_SDIST_DST} ${PREBUILT_ROOTFS_DST} merge_tics ${BASE_OVERLAY} ${IMAGE}
+all: checkenv_rfsocpynq ${PREBUILT_SDIST_DST} ${PREBUILT_ROOTFS_DST} ${BASE_OVERLAY} ${IMAGE}
 	@echo ""
 	@echo "  RFSoC-PYNQ v${VERSION} completed building image: ${IMAGE}"
 	@echo ""
@@ -36,14 +38,17 @@ checkenv_rfsocpynq:
 ifeq ($(BOARD),)
 	$(error Please set board variable BOARD when calling this Makefile)
 endif
-ifeq ($(wildcard $(BSP_DST)),)
-	$(error Please place $(BOARD) BSP at $(BSP_DST) - see README for download links)
+# RFSoC2x2 is the one supported board that needs no BSP.
+ifneq ($(BOARD),RFSoC2x2)
+ifneq ($(BSP_PRESENT),yes)
+	$(error $(BOARD) BSP not readable at $(BSP_DST) -> $(BSP_TARGET_PATH) - see README for download links)
+endif
 endif
 ifeq ($(wildcard $(PREBUILT_SDIST_SRC)),)
-	$(error PYNQ v2.7.0 sdist tarball not found at $(PREBUILT_SDIST_SRC))
+	$(error PYNQ v3.0.1 sdist tarball not found at $(PREBUILT_SDIST_SRC))
 endif
 ifeq ($(wildcard $(PREBUILT_ROOTFS_SRC)),)
-	$(error PYNQ v2.7.0 rootfs tarball not found at $(PREBUILT_ROOTFS_SRC))
+	$(error PYNQ v3.0.1 rootfs tarball not found at $(PREBUILT_ROOTFS_SRC))
 endif
 
 ${PREBUILT_SDIST_DST}: ${PREBUILT_SDIST_SRC}
@@ -54,21 +59,13 @@ ${PREBUILT_ROOTFS_DST}: ${PREBUILT_ROOTFS_SRC}
 	@mkdir -p $(dir $@)
 	ln -sf $< $@
 
-.PHONY: merge_tics
-merge_tics:
-	@if [ -d "${TICS_DIR}" ]; then \
-	    echo "Merging ${BOARD} tics/ PLL configs into xrfclk package..."; \
-	    cp -a ${TICS_DIR}/. ${XRFCLK_DIR}/; \
-	fi
-
 ${BASE_OVERLAY}:
 ifneq ($(wildcard $(BASE_OVERLAY_PATH)),)
 	$(MAKE) -C ${BASE_OVERLAY_PATH}
 endif
 
 ${IMAGE}:
-	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD} \
-		PREBUILT=${PREBUILT_ROOTFS_DST}
+	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD}
 	mv ${CURDIR}/pynq/sdbuild/output/${BOARD}-${VERSION}.img ${IMAGE}
 
 .PHONY: clean

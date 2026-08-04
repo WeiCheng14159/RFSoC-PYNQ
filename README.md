@@ -1,77 +1,99 @@
-![pynq_logo](https://github.com/Xilinx/PYNQ/raw/master/logo.png)
+![](rfsocpynq_logo.png)
 
-This repository contains the source code and build scripts for the RFSoC-PYNQ base design and SD card images. The design files in this repository are compatible with Xilinx Vivado 2024.1, and PYNQ v3.1 and later.  
+This repository contains the source code and build scripts for the RFSoC-PYNQ
+base design and SD card images.
 
-Currently, the ZCU111, ZCU208, and RFSoC4x2 platforms are supported.
+This branch (`feat-pynq-3.0.0`) targets **PYNQ v3.0.1** with **Vivado/Vitis
+2022.1 and PetaLinux 2022.1**, and adds a **ZCU216** port that does not exist
+upstream.
 
-## Getting started
+| Board | Upstream v3.0 | Base overlay | Notes |
+| ----- | ------------- | ------------ | ----- |
+| ZCU208   | yes | yes | |
+| RFSoC4x2 | yes | yes | |
+| ZCU111   | yes | yes | |
+| RFSoC2x2 | yes | yes | needs no BSP |
+| ZCU216   | **no — added here** | no | built through the FPGA manager |
 
-Visit the [RFSoC-PYNQ webpage](https://www.rfsoc-pynq.io/) for complete documentation on boards supported, features unique to RFSoC platforms and how to get support.
+## Prerequisites
 
+### 1. Xilinx tools (2022.1)
 
-## Image rebuilding steps
+| Tool | Required | Status on this machine |
+| ---- | -------- | ---------------------- |
+| Vivado 2022.1   | yes | installed |
+| Vitis 2022.1    | yes | installed |
+| PetaLinux 2022.1| yes | **not installed — see below** |
 
-For optional image rebuilding for any of the boards, you will need a Linux (Ubuntu 22.04) host machine, with Vivado and Petalinux 2024.1 installed. For more host setup instructions please see the PYNQ [sdbuild readme](https://github.com/Xilinx/PYNQ/tree/master/sdbuild).
+PetaLinux 2022.1 is a login-gated download from AMD and must be fetched
+manually:
 
+- <https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/embedded-design-tools/2022-1.html>
+- File: `petalinux-v2022.1-04191534-installer.run` (~11 GB)
 
-1. Clone this repository
-	
-	```bash
-	git clone --recursive https://github.com/Xilinx/RFSoC-PYNQ.git
-	```
+Install it to `/home/wei/Ssd2T/Xilinx/PetaLinux/2022.1` so the container's
+`/opt/Xilinx` bind-mount picks it up:
 
-2. Copy the BSP (board support package) into the appropriate board folder.
-
-	| Board  | BSP Link |
-	| ------------- | ------------- |
-	| RFSoC4x2  | [RFSoC4x2_2024.1.bsp](https://github.com/RealDigitalOrg/RFSoC4x2-BSP/raw/refs/heads/master/bsp_releases/RFSoC4x2_2024_1.bsp)  |
-	| ZCU208  | [xilinx-zcu208-v2024.1.bsp](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu208-v2024.1-05230256.bsp)  |
-	| ZCU111  | Link coming soon...  |
-
-	For PYNQ v2.7.0 / Vivado + PetaLinux 2020.2 builds (`image_v2.7.0` branch), use the following BSPs instead (AMD login required):
-
-	| Board  | BSP filename (v2020.2) | Download link |
-	| ------ | ---------------------- | ------------- |
-	| ZCU216 | `xilinx-zcu216-v2020.2-final.bsp` | [AMD download](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu216-v2020.2-final.bsp) |
-	| ZCU208 | `xilinx-zcu208-v2020.2-final.bsp` | [AMD download](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu208-v2020.2-final.bsp) |
-	| ZCU111 | `xilinx-zcu111-v2020.2-final.bsp` | [AMD download](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu111-v2020.2-final.bsp) |
-	| RFSoC4x2 | `RFSoC4x2_2020_2.bsp` | [RealDigital GitHub](https://github.com/RealDigitalOrg/RFSoC4x2-BSP/raw/master/bsp_releases/RFSoC4x2_2020_2.bsp) |
-
-	On the `image_v2.7.0` branch, BSP files are resolved via symlinks in each board directory.
-	Place each downloaded BSP file in the `bsp/` directory at the repo root:
-
-	```bash
-	mkdir -p bsp
-	cp xilinx-zcu208-v2020.2-final.bsp bsp/
-	cp xilinx-zcu111-v2020.2-final.bsp bsp/
-	cp RFSoC4x2_2020_2.bsp             bsp/
-	# ZCU216 BSP is resolved via the ZCU216-PYNQ reference repo (see Makefile)
-	```
-
-3. To rebuild the SD card image, run
-
-	```bash
-	make BOARD=<BOARD>
-	```
-
-	For the `image_v2.7.0` branch, you also need to specify where the PYNQ v2.7.0
-	prebuilt rootfs and sdist tarballs live (the `focal.aarch64.2.7.0_*.tar.gz` and
-	`pynq-2.7.0.tar.gz` files from any of the v2.7 board repos):
-
-	```bash
-	make BOARD=<BOARD> PREBUILT_SRC_DIR=/path/to/PYNQ_rootfs
-	```
-
-	The build must be run inside the provided Docker container (see `docker/v2.7.0/`)
-	with Vivado 2020.2, Vitis 2020.2, and PetaLinux 2020.2 sourced.
-
-## Rebuilding the Base Overlay
-
-To only rebuild the base overlay for a given board, make sure the Vivado tools are sourced and located on `$PATH`, then run
-
+```bash
+mkdir -p /home/wei/Ssd2T/Xilinx/PetaLinux/2022.1
+./petalinux-v2022.1-04191534-installer.run --dir /home/wei/Ssd2T/Xilinx/PetaLinux/2022.1
 ```
-cd boards/<BOARD>/base
-make
+
+Do **not** run the installer as root, and run it inside the build container
+(Ubuntu 20.04) rather than on the 24.04 host.
+
+### 2. BSPs (2022.1)
+
+Place each downloaded BSP in `bsp/` at the repo root (gitignored); the board
+directories resolve them through symlinks.
+
+| Board | BSP file | Source |
+| ----- | -------- | ------ |
+| ZCU208   | `xilinx-zcu208-v2022.1-04191534.bsp` | [AMD (login)](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu208-v2022.1-04191534.bsp) |
+| ZCU111   | `xilinx-zcu111-v2022.1-04191534.bsp` | [AMD (login)](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu111-v2022.1-04191534.bsp) |
+| ZCU216   | `xilinx-zcu216-v2022.1-04191534.bsp` | AMD (login), same download page |
+| RFSoC4x2 | `RFSoC4x2_2022_1.bsp` | [RealDigital (public)](https://github.com/RealDigitalOrg/RFSoC4x2-BSP/raw/master/bsp_releases/RFSoC4x2_2022_1.bsp) |
+| RFSoC2x2 | none needed | |
+
+Then link them into place, e.g.:
+
+```bash
+ln -sf ../../bsp/xilinx-zcu208-v2022.1-04191534.bsp boards/ZCU208/ZCU208.bsp
+```
+
+### 3. Prebuilt PYNQ v3.0.1 artifacts
+
+Both are already present at `/home/wei/git/ZCU216-PYNQ/PYNQ_rootfs/`:
+
+- `jammy.aarch64.3.0.1.tar.gz`
+- `pynq-3.0.1.tar.gz`
+
+Otherwise fetch them from the [PYNQ boards page](http://www.pynq.io/boards.html).
+
+## Building
+
+```bash
+docker/v3.0.1/build.sh    # build the container image (once)
+docker/v3.0.1/run.sh      # shell into it
+```
+
+Then, inside the container:
+
+```bash
+source /opt/Xilinx/Vitis/2022.1/settings64.sh      # also adds Vivado
+source /opt/Xilinx/PetaLinux/2022.1/settings.sh
+export PATH=/opt/qemu/bin:$PATH
+
+make BOARD=ZCU208 PREBUILT_SRC_DIR=/home/pynq/ZCU216-PYNQ/PYNQ_rootfs
+```
+
+Substitute `ZCU216` or `RFSoC4x2` for other boards. Build boards one at a time
+— each PetaLinux project is large.
+
+To rebuild only a base overlay (boards that have one):
+
+```bash
+cd boards/<BOARD>/base && make
 ```
 
 ---
@@ -80,4 +102,3 @@ Copyright (C) 2022 Xilinx, Inc
 Copyright (C) 2022-2025 Advanced Micro Devices, Inc
 
 SPDX-License-Identifier: BSD-3-Clause
-
