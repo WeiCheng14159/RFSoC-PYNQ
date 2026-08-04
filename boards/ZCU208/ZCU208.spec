@@ -3,6 +3,8 @@
 
 ARCH_ZCU208 := aarch64
 BSP_ZCU208 := ZCU208.bsp
+BITSTREAM_ZCU208 :=
+FPGA_MANAGER_ZCU208 := 1
 
 STAGE4_PACKAGES_ZCU208 := pynq ethernet xrt xrfclk xrfdc xsdfec
 STAGE4_PACKAGES_ZCU208 += smbus2 rfsystem
