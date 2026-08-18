@@ -40,8 +40,12 @@ RUN apt-get install -y --no-install-recommends \
         libegl1-mesa libselinux1 libtinfo5 openssl pax python3 python3-dev \
         python3-git python3-jinja2 python3-pexpect python3-setuptools python3-subunit \
         screen tftpd-hpa wget xvfb xz-utils zstd \
+        # 2022.1's installer sanity-check requires `less` (2020.2's did not)
+        less \
         # --- PetaLinux installer sanity-checks ncurses5 (not 6) ---
         libncurses5 libncurses5-dev libswt-gtk-4-java tofrodos \
+        # --- v3.x check_env.sh wants lib32ncurses6 on 20.04 (2.7.0 did not) ---
+        lib32ncurses6 \
         # --- xsct (Vitis) needs xlsclients to start headlessly ---
         x11-utils \
         # --- i386 variants needed by PetaLinux / Vitis 32-bit binaries ---
@@ -51,6 +55,11 @@ RUN apt-get install -y --no-install-recommends \
 
 # Create gmake symlink (Vitis expects it) before dropping privileges.
 RUN [ -e /usr/bin/gmake ] || ln -s /usr/bin/make /usr/bin/gmake
+
+# v3.x check_env.sh verifies these with `sudo -H python3 -m pip freeze`, so they
+# must be in ROOT's site-packages -- installing them as the pynq user is not
+# enough to satisfy the check.
+RUN pip3 install --no-cache-dir numpy cffi
 
 # Non-root user matching host UID/GID so bind-mounts are writable.
 RUN groupadd -g ${GID} ${USERNAME} \
