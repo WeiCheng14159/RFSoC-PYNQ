@@ -8,6 +8,12 @@
 VERSION := 3.0.1
 IMAGE := ${BOARD}-${VERSION}.img
 
+# The per-board base/makefile ends its success message with `tput sgr0`, which
+# exits non-zero when TERM is unset -- so a non-interactive build (e.g. a
+# detached docker exec) fails *after* printing "Built base successfully!" with a
+# valid base.bit already on disk. Give sub-makes a usable TERM.
+export TERM ?= xterm
+
 # sdbuild v3.x reads the prebuilt artifacts straight out of prebuilt/ via
 # PYNQ_ROOTFS / PYNQ_SDIST, so these just have to land at the right names.
 PREBUILT_ROOTFS_DST := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_rootfs.aarch64.tar.gz
@@ -59,9 +65,22 @@ ${PREBUILT_ROOTFS_DST}: ${PREBUILT_ROOTFS_SRC}
 	@mkdir -p $(dir $@)
 	ln -sf $< $@
 
+# Some boards ship a base design containing IP we cannot license -- ZCU208's
+# base instantiates xxv_ethernet (10G/25G Ethernet Subsystem), and Vivado
+# refuses write_bitstream without that entitlement even though synthesis and
+# implementation both succeed. SKIP_BASE_OVERLAY=1 builds the image without a
+# base overlay, the way ZCU216 (which has no base design at all) already does:
+# PYNQ boots through the FPGA manager and the user supplies their own overlay.
+# The pynq package globs for *.bit, so it simply installs no overlay.
+SKIP_BASE_OVERLAY ?= 0
+
 ${BASE_OVERLAY}:
+ifeq ($(SKIP_BASE_OVERLAY),1)
+	@echo "Skipping ${BOARD} base overlay (SKIP_BASE_OVERLAY=1) - image will ship without base.bit"
+else
 ifneq ($(wildcard $(BASE_OVERLAY_PATH)),)
 	$(MAKE) -C ${BASE_OVERLAY_PATH}
+endif
 endif
 
 ${IMAGE}:

@@ -79,6 +79,10 @@ WORKDIR /home/${USERNAME}
 # recipes still declare git:// URLs. Rewrite to HTTPS so do_fetch can reach them.
 RUN git config --global url."https://github.com/".insteadOf "git://github.com/"
 
-ENV PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/local/bin:/usr/bin:/bin
+# /usr/sbin and /sbin must be on PATH: the usbgadget package (RFSoC4x2's STAGE4)
+# calls `mkfs -t fat` to build its FAT image, and mkfs lives in sbin. Without
+# them the build dies with "mkfs: command not found" (exit 127). Boards that do
+# not pull in usbgadget never notice.
+ENV PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 CMD ["/bin/bash", "-l"]
