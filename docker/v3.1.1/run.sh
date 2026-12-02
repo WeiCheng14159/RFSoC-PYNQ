@@ -14,6 +14,11 @@ CONTAINER_NAME="${CONTAINER_NAME:-rfsoc-pynq-v3.1}"
 
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 XILINX_ROOT="${XILINX_ROOT:-/home/wei/Ssd2T/Xilinx}"
+# Vitis 2024.1 (the "Vitis Embedded" install: vitis, xsct and the Arm/MicroBlaze
+# compilers) has its own install root, so installing it never touched the
+# Vivado 2024.1 tree above. Its settings64.sh hard-codes the install path, so
+# it is mounted at that same path inside the container.
+VITIS_INSTALL_ROOT="${VITIS_INSTALL_ROOT:-/home/wei/Ssd2T/Xilinx-2024.1}"
 # Vivado node-locked licences live in the host's ~/.Xilinx; RFSoC parts are not
 # covered by WebPACK, so base-overlay synthesis fails without this mount.
 XILINX_LICENSE_DIR="${XILINX_LICENSE_DIR:-${HOME}/.Xilinx}"
@@ -56,6 +61,7 @@ if ! docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
         --net=host \
         -v "${REPO_ROOT}:/home/pynq/RFSoC-PYNQ" \
         -v "${XILINX_ROOT}:/opt/Xilinx" \
+        -v "${VITIS_INSTALL_ROOT}:${VITIS_INSTALL_ROOT}:ro" \
         -v "${XILINX_LICENSE_DIR}:/home/pynq/.Xilinx" \
         -v "${TOOLCHAIN_ROOT}/qemu:/opt/qemu" \
         -v "${TOOLCHAIN_ROOT}/crosstool-ng:/opt/crosstool-ng" \

@@ -30,10 +30,16 @@ echo "Building ${BOARD} v3.1.1 - log: ${LOG}"
 
 # PetaLinux's settings.sh sets POSIXLY_CORRECT, which breaks some tools; the
 # make itself is unaffected.
-docker exec -i "${CONTAINER_NAME}" bash -l -s -- "${BOARD}" "$@" <<'EOF' 2>&1 | tee "${LOG}"
+VITIS_INSTALL_ROOT="${VITIS_INSTALL_ROOT:-/home/wei/Ssd2T/Xilinx-2024.1}"
+docker exec -i "${CONTAINER_NAME}" bash -l -s -- "${BOARD}" "${VITIS_INSTALL_ROOT}" "$@" <<'EOF' 2>&1 | tee "${LOG}"
 set -eo pipefail
-BOARD=$1; shift
-source /opt/Xilinx/Vitis/2024.1/settings64.sh
+BOARD=$1; VITIS_INSTALL_ROOT=$2; shift 2
+source /opt/Xilinx/Vivado/2024.1/settings64.sh
+source "${VITIS_INSTALL_ROOT}/Vitis/2024.1/settings64.sh"
+# The Vitis Embedded edition's settings64.sh only adds bin/; add the Arm and
+# MicroBlaze cross compilers the way a full Vitis install's settings64.sh does.
+G="${XILINX_VITIS}/gnu"
+export PATH="${G}/microblaze/lin/bin:${G}/aarch32/lin/gcc-arm-linux-gnueabi/bin:${G}/aarch64/lin/aarch64-linux/bin:${PATH}"
 source /opt/Xilinx/PetaLinux/2024.1/settings.sh >/dev/null
 export PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/sbin:/sbin:$PATH
 cd /home/pynq/RFSoC-PYNQ
