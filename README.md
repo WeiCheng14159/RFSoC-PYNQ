@@ -25,6 +25,8 @@ Everything a build reads comes from this repository (the gitignored `bsp/`, `pre
 
 1. **Install the Xilinx tools** (2024.1: Vivado, Vitis and PetaLinux) under one directory; the container mounts it at `/opt/Xilinx` (`XILINX_ROOT`, default `/home/wei/Ssd2T/Xilinx`). Vivado licences are read from the host's `~/.Xilinx`.
 
+	Vitis 2024.1 can be a separate install: the *Vitis Embedded* edition (`Vitis_Embedded_Lin_2024.1_0522_2023.tar.gz`, about 6 GB) is enough. `run.sh` mounts its root (`VITIS_INSTALL_ROOT`, default `/home/wei/Ssd2T/Xilinx-2024.1`) at the same path inside the container, because its `settings64.sh` hard-codes the install path.
+
 2. **Put the board support packages in `bsp/`.** Each `boards/<BOARD>/<BOARD>.bsp` is a committed symlink into `bsp/`:
 
 	| Board | BSP file in `bsp/` | Download |
