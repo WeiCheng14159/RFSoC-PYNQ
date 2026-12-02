@@ -24,6 +24,11 @@ git -C "${REPO_ROOT}" submodule update --init --recursive
 
 CONTAINER_NAME="${CONTAINER_NAME}" BUILD_ROOT_HOST="${BUILD_ROOT_HOST}" "${HERE}/run.sh" -d
 
+# AMD published no 2024.1 ZCU111 BSP; generate it on first use.
+if [ "${BOARD}" = ZCU111 ] && [ ! -r "${REPO_ROOT}/boards/ZCU111/ZCU111.bsp" ]; then
+    CONTAINER_NAME="${CONTAINER_NAME}" BUILD_ROOT_HOST="${BUILD_ROOT_HOST}" "${HERE}/build-zcu111-bsp.sh"
+fi
+
 mkdir -p "${BUILD_ROOT_HOST}/logs"
 LOG="${BUILD_ROOT_HOST}/logs/${BOARD}.log"
 echo "Building ${BOARD} v3.1.1 - log: ${LOG}"

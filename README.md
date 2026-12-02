@@ -31,13 +31,13 @@ Everything a build reads comes from this repository (the gitignored `bsp/`, `pre
 
 	| Board | BSP file in `bsp/` | Download |
 	| ----- | ------------------ | -------- |
-	| ZCU111 | `xilinx-zcu111-v2024.1.bsp` | No AMD BSP for 2024.1 - see below |
+	| ZCU111 | `xilinx-zcu111-v2024.1.bsp` | generated - see below |
 	| ZCU208 | `xilinx-zcu208-v2024.1-05230256.bsp` | [link](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu208-v2024.1-05230256.bsp) |
 	| ZCU216 | `xilinx-zcu216-v2024.1-05230256.bsp` | [link](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu216-v2024.1-05230256.bsp) |
 	| RFSoC4x2 | `RFSoC4x2_2024_1.bsp` | [link](https://github.com/RealDigitalOrg/RFSoC4x2-BSP/raw/refs/heads/master/bsp_releases/RFSoC4x2_2024_1.bsp) |
 	| Pynq-Z2 | none needed | - |
 
-	AMD did not release a 2024.1 BSP for the ZCU111; one has to be generated from a ZCU111 hardware design (`petalinux-create --template zynqMP` + `petalinux-package --bsp`).
+	AMD did not release a 2024.1 BSP for the ZCU111 (its own v3.1.1 ZCU111 image was built from an unpublished one), so this repository generates it: `docker/v3.1.1/build-zcu111-bsp.sh` writes `bsp/xilinx-zcu111-v2024.1.bsp` in about 15 minutes, and `build-image.sh ZCU111` runs it automatically when the BSP is missing. The scripts are in `boards/ZCU111/bsp-2024.1/`. Vivado 2024.1 builds a ZCU111 design with an empty PL and the processing system configured as in AMD's 2022.1 ZCU111 BSP design (its MIO, SERDES and peripheral register setup is identical; DDR differs only in two PHY values that Vivado 2024.1 also uses in AMD's own 2024.1 ZCU208 BSP), and PetaLinux 2024.1 packages it with the board settings of AMD's 2024.1 ZCU208/ZCU216 BSPs (`zcu111-zynqmp` machine and board device tree) plus the ZCU111's SD-FEC driver and library.
 
 3. **Put the PYNQ prebuilt rootfs and sdist in `prebuilt/`:**
 
