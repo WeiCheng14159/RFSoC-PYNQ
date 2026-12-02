@@ -43,3 +43,15 @@ bsp/*.bsp
 
 # Built SD images
 *.img
+# PYNQ prebuilt rootfs / sdist tarballs (large binaries, see README)
+prebuilt/
+
+# Base-overlay bitstreams, per version and board (build products, see README)
+overlays/
+
+# Finished SD images (symlink to the big disk on the build host)
+images
+
+# Board files the RFSoC4x2 base makefile downloads
+boards/*/base/board_files/
+boards/*/board_files/

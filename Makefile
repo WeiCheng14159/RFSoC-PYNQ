@@ -2,16 +2,21 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # RFSoC-PYNQ v3.0.1 build orchestrator. Pair with Vivado/Vitis 2022.1,
-# PetaLinux 2022.1, and QEMU 5.2.0 (see docker/v3.0.1/ for a known-good
-# environment).
+# PetaLinux 2022.1 and QEMU 5.2.0 (see the docker/v3.0.1/ container for a
+# known-good environment).
+#
+#   docker/v3.0.1/build-image.sh <BOARD>     # one-shot, from the host
+#   make BOARD=<BOARD>                       # inside the container
 
 VERSION := 3.0.1
-IMAGE := ${BOARD}-${VERSION}.img
+
+# Finished images go to images/ (gitignored). On the build host this is a
+# symlink to the big disk -- each image is ~10 GB.
+IMAGE_DIR ?= ${CURDIR}/images
+IMAGE := ${IMAGE_DIR}/${BOARD}-${VERSION}.img
 
 # The per-board base/makefile ends its success message with `tput sgr0`, which
-# exits non-zero when TERM is unset -- so a non-interactive build (e.g. a
-# detached docker exec) fails *after* printing "Built base successfully!" with a
-# valid base.bit already on disk. Give sub-makes a usable TERM.
+# exits non-zero when TERM is unset. Give sub-makes a usable TERM.
 export TERM ?= xterm
 
 # sdbuild v3.x reads the prebuilt artifacts straight out of prebuilt/ via
@@ -19,23 +24,44 @@ export TERM ?= xterm
 PREBUILT_ROOTFS_DST := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_rootfs.aarch64.tar.gz
 PREBUILT_SDIST_DST  := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_sdist.tar.gz
 
-# Source for the v3.0.1 tarballs. Override on the command line if your local
-# copies live elsewhere, e.g. `make BOARD=ZCU208 PREBUILT_SRC_DIR=/path`.
-PREBUILT_SRC_DIR    ?= /home/pynq/ZCU216-PYNQ/PYNQ_rootfs
+# The PYNQ prebuilt tarballs live in the gitignored prebuilt/ directory at the
+# repo root (see README). Every version branch reads from the same directory.
+PREBUILT_SRC_DIR    ?= ${CURDIR}/prebuilt
 PREBUILT_SDIST_SRC  := ${PREBUILT_SRC_DIR}/pynq-3.0.1.tar.gz
 PREBUILT_ROOTFS_SRC := ${PREBUILT_SRC_DIR}/jammy.aarch64.3.0.1.tar.gz
 
-BSP_DST             := ${CURDIR}/boards/${BOARD}/${BOARD}.bsp
-
 # The board BSPs are committed as symlinks into the gitignored bsp/ directory,
-# so test readability rather than $(wildcard): wildcard globs on the directory
-# entry and happily matches a symlink whose target was never downloaded.
+# so test readability rather than $(wildcard): wildcard matches a symlink whose
+# target was never downloaded.
+BSP_DST             := ${CURDIR}/boards/${BOARD}/${BOARD}.bsp
 BSP_PRESENT         := $(shell test -r $(BSP_DST) && echo yes)
 BSP_TARGET_PATH     := $(shell readlink $(BSP_DST) 2>/dev/null)
-BASE_OVERLAY_PATH   := ${CURDIR}/boards/${BOARD}/base
-BASE_OVERLAY        := ${BASE_OVERLAY_PATH}/base.bit
 
-all: checkenv_rfsocpynq ${PREBUILT_SDIST_DST} ${PREBUILT_ROOTFS_DST} ${BASE_OVERLAY} ${IMAGE}
+# Base overlays. Bitstreams are build products, not sources, so they are kept
+# per version in the gitignored overlays/<VERSION>/<BOARD>/ store (built here
+# with `make base`, or on another Vivado machine and copied in). Every image
+# build first clears boards/<BOARD>/base/base.{bit,hwh} -- they are gitignored,
+# so they survive branch switches and would otherwise leak one version's
+# bitstream into another version's image -- then installs the store's copy.
+BASE_OVERLAY_PATH   := ${CURDIR}/boards/${BOARD}/base
+OVERLAY_STORE       := ${CURDIR}/overlays/${VERSION}/${BOARD}
+
+# ZCU208's base design instantiates xxv_ethernet (10G/25G Ethernet MAC+PCS),
+# which needs a paid licence: Vivado synthesises and implements it, then
+# refuses write_bitstream. Without that licence ZCU208 is built with no base
+# overlay (PYNQ boots through the FPGA manager; users load their own designs).
+# With the licence, pass SKIP_BASE_OVERLAY=0 or drop base.bit into the store.
+ifeq ($(BOARD),ZCU208)
+SKIP_BASE_OVERLAY   ?= $(if $(wildcard $(OVERLAY_STORE)/base.bit),0,1)
+endif
+SKIP_BASE_OVERLAY   ?= 0
+
+# PLL configs install through each board's own `tics` package in v3.x. Older
+# builds merged them into the shared xrfclk package instead; clean any such
+# leftovers so they cannot leak into an image.
+XRFCLK_DIR          := ${CURDIR}/pynq/sdbuild/packages/xrfclk/package/xrfclk
+
+all: checkenv_rfsocpynq prebuilt_links clean_tics install_base ${IMAGE}
 	@echo ""
 	@echo "  RFSoC-PYNQ v${VERSION} completed building image: ${IMAGE}"
 	@echo ""
@@ -44,7 +70,6 @@ checkenv_rfsocpynq:
 ifeq ($(BOARD),)
 	$(error Please set board variable BOARD when calling this Makefile)
 endif
-# RFSoC2x2 is the one supported board that needs no BSP.
 ifneq ($(BOARD),RFSoC2x2)
 ifneq ($(BSP_PRESENT),yes)
 	$(error $(BOARD) BSP not readable at $(BSP_DST) -> $(BSP_TARGET_PATH) - see README for download links)
@@ -57,34 +82,48 @@ ifeq ($(wildcard $(PREBUILT_ROOTFS_SRC)),)
 	$(error PYNQ v3.0.1 rootfs tarball not found at $(PREBUILT_ROOTFS_SRC))
 endif
 
-${PREBUILT_SDIST_DST}: ${PREBUILT_SDIST_SRC}
-	@mkdir -p $(dir $@)
-	ln -sf $< $@
+# Always relink: the links are shared by every version branch, and make's
+# timestamp check would keep a link to another version's (newer) tarball.
+.PHONY: prebuilt_links
+prebuilt_links:
+	@mkdir -p $(dir ${PREBUILT_ROOTFS_DST})
+	ln -sfn ${PREBUILT_SDIST_SRC} ${PREBUILT_SDIST_DST}
+	ln -sfn ${PREBUILT_ROOTFS_SRC} ${PREBUILT_ROOTFS_DST}
 
-${PREBUILT_ROOTFS_DST}: ${PREBUILT_ROOTFS_SRC}
-	@mkdir -p $(dir $@)
-	ln -sf $< $@
+.PHONY: clean_tics
+clean_tics:
+	git -C ${CURDIR}/pynq clean -fdq -- sdbuild/packages/xrfclk/package/xrfclk
 
-# Some boards ship a base design containing IP we cannot license -- ZCU208's
-# base instantiates xxv_ethernet (10G/25G Ethernet Subsystem), and Vivado
-# refuses write_bitstream without that entitlement even though synthesis and
-# implementation both succeed. SKIP_BASE_OVERLAY=1 builds the image without a
-# base overlay, the way ZCU216 (which has no base design at all) already does:
-# PYNQ boots through the FPGA manager and the user supplies their own overlay.
-# The pynq package globs for *.bit, so it simply installs no overlay.
-SKIP_BASE_OVERLAY ?= 0
-
-${BASE_OVERLAY}:
-ifeq ($(SKIP_BASE_OVERLAY),1)
-	@echo "Skipping ${BOARD} base overlay (SKIP_BASE_OVERLAY=1) - image will ship without base.bit"
-else
+.PHONY: install_base
+install_base:
 ifneq ($(wildcard $(BASE_OVERLAY_PATH)),)
+	@if [ -d ${BASE_OVERLAY_PATH}/base ]; then \
+	    echo "ERROR: Vivado project ${BASE_OVERLAY_PATH}/base would be copied into the image;" \
+	         "run 'make -C ${BASE_OVERLAY_PATH} clean' first" >&2; exit 1; fi
+	rm -f ${BASE_OVERLAY_PATH}/base.bit ${BASE_OVERLAY_PATH}/base.hwh
+ifeq ($(SKIP_BASE_OVERLAY),1)
+	@echo "Skipping ${BOARD} base overlay (SKIP_BASE_OVERLAY=1) - image ships without base.bit"
+else
+	@if [ ! -f ${OVERLAY_STORE}/base.bit ]; then $(MAKE) base; fi
+	cp ${OVERLAY_STORE}/base.bit ${OVERLAY_STORE}/base.hwh ${BASE_OVERLAY_PATH}/
+endif
+else
+	@echo "${BOARD} has no base overlay at v${VERSION}"
+endif
+
+# Build the base overlay in-tree with Vivado and file it in the overlay store.
+# The Vivado project is then cleaned away: sdbuild copies the whole board
+# directory into the image, so a leftover 1-2 GB project would ship in it.
+.PHONY: base
+base:
 	$(MAKE) -C ${BASE_OVERLAY_PATH}
-endif
-endif
+	mkdir -p ${OVERLAY_STORE}
+	cp ${BASE_OVERLAY_PATH}/base.bit ${BASE_OVERLAY_PATH}/base.hwh ${OVERLAY_STORE}/
+	$(MAKE) -C ${BASE_OVERLAY_PATH} clean
 
 ${IMAGE}:
 	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD}
+	@mkdir -p ${IMAGE_DIR}
 	mv ${CURDIR}/pynq/sdbuild/output/${BOARD}-${VERSION}.img ${IMAGE}
 
 .PHONY: clean
