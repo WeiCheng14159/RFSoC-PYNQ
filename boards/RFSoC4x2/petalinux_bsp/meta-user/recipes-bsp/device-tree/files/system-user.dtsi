@@ -6,19 +6,6 @@
 		bootargs = " earlycon console=ttyPS0,115200 clk_ignore_unused root=/dev/mmcblk0p2 rw";
 		stdout-path = "serial0:115200n8";
 	};
-
-        dp_clk:psgtr_dp_clock {
-                compatible = "fixed-clock";
-                #clock-cells = <0x00>;
-                clock-frequency = <27000000>;
-        };
-
-	usb_clk:psgtr_usb_clock {
-                compatible = "fixed-clock";
-		#clock-cells = <0x00>;
-                clock-frequency = <26000000>;
-	};
-
 };
 
 &gem1 {
@@ -41,49 +28,39 @@
 	no-1-8-v;
 };
 
-
-&serdes {
-      /* dp 0-1, usb0, usb1 */
-      clocks = <&usb_clk>, <&dp_clk>;
-      clock-names = "ref0", "ref1";
-
-
-
-};
-
-&zynqmp_dpsub {
-	phys = <&serdes 1 PHY_TYPE_DP 0 1>, <&serdes 0 PHY_TYPE_DP 1 1>;
-};
-
 &usb0 {
 	status = "okay";
-        phy-names = "usb3-phy";
-	phys = <&serdes 2 PHY_TYPE_USB3 0 0>;
+	/* pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_usb0_default>; */
 };
 
 &dwc3_0 {
 	status = "okay";
 	dr_mode = "peripheral";
 	snps,usb3_lpm_capable;
+	phy-names = "usb3-phy";
+	phys = <&lane2 PHY_TYPE_USB3 0 1 100000000>;
 	maximum-speed = "super-speed";
 };
 
 &usb1 {
 	status = "okay";
-	phy-names = "usb3-phy";
-	phys = <&serdes 3 PHY_TYPE_USB3 1 0>;
+	/* pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_usb1_default>; */
 };
 
 &dwc3_1 {
 	status = "okay";
 	dr_mode = "host";
 	snps,usb3_lpm_capable;
+	phy-names = "usb3-phy";
+	phys = <&lane3 PHY_TYPE_USB3 1 1 100000000>;
 	maximum-speed = "super-speed";
 };
 
 &spi1 {
 	spidev@0 {
-		compatible = "rohm,dh2228fv";
+		compatible = "spidev";
 		reg = <0>;
 		spi-max-frequency = <500000>;
 	};
@@ -157,4 +134,3 @@
 		shunt-resistor = <10000>;
 	};
 };
-

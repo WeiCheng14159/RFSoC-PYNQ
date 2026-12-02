@@ -44,6 +44,8 @@ RUN apt-get install -y --no-install-recommends \
         screen tftpd-hpa wget xvfb xz-utils zstd \
         # --- PetaLinux 2020.2 installer sanity-checks ncurses5 (not 6) ---
         libncurses5 libncurses5-dev libswt-gtk-4-java tofrodos \
+        # --- sdbuild check_env.sh also wants lib32ncurses6 ---
+        lib32ncurses6 less \
         # --- xsct (Vitis) needs xlsclients to start headlessly ---
         x11-utils \
         # --- i386 variants needed by PetaLinux / Vitis 32-bit binaries ---
@@ -53,6 +55,10 @@ RUN apt-get install -y --no-install-recommends \
 
 # Create gmake symlink (Vitis expects it) before dropping privileges.
 RUN [ -e /usr/bin/gmake ] || ln -s /usr/bin/make /usr/bin/gmake
+
+# sdbuild check_env.sh verifies these with `sudo -H python3 -m pip freeze`, so
+# they must be in ROOT's (system) pip, not the pynq user's.
+RUN pip3 install --no-cache-dir numpy cffi
 
 # Non-root user matching host UID/GID so bind-mounts are writable.
 RUN groupadd -g ${GID} ${USERNAME} \
@@ -74,6 +80,8 @@ WORKDIR /home/${USERNAME}
 RUN git config --global url."https://github.com/".insteadOf "git://github.com/"
 
 # PATH includes the /opt toolchains once they are installed.
-ENV PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/local/bin:/usr/bin:/bin
+# /usr/sbin and /sbin must be on PATH: the usbgadget package (RFSoC4x2) calls
+# `mkfs -t fat`, and mkfs lives in sbin.
+ENV PATH=/opt/qemu/bin:/opt/crosstool-ng/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 CMD ["/bin/bash", "-l"]

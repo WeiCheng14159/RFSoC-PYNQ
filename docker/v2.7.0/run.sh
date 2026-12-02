@@ -1,40 +1,77 @@
 #!/usr/bin/env bash
-# Launch an interactive shell in the rfsoc-pynq-v2.7 container with all the
-# bind-mounts the v2.7.0 sdbuild flow needs.
+# Start (or attach to) the rfsoc-pynq-v2.7 container with every bind-mount the
+# v2.7.0 sdbuild flow needs.
+#
+#   docker/v2.7.0/run.sh            # interactive shell
+#   docker/v2.7.0/run.sh -d         # just make sure it is running (detached)
+#
+# Everything the build reads comes from this repo (boards/, bsp/, prebuilt/,
+# overlays/) or from the Xilinx install; nothing outside the repo is mounted.
 set -euo pipefail
 
 IMAGE_TAG="${IMAGE_TAG:-rfsoc-pynq-v2.7:latest}"
 CONTAINER_NAME="${CONTAINER_NAME:-rfsoc-pynq-v2.7}"
 
-# Host paths. PetaLinux lives under /opt/Xilinx/PetaLinux on the host (reachable
-# in the container via the /opt/Xilinx bind mount below). qemu and crosstool-ng
-# are project-local toolchains that persist under TOOLCHAIN_ROOT.
-REPO_ROOT="${REPO_ROOT:-/home/wei/git/RFSoC-PYNQ}"
-ZCU216_REF="${ZCU216_REF:-/home/wei/git/ZCU216-PYNQ}"
+REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 XILINX_ROOT="${XILINX_ROOT:-/home/wei/Ssd2T/Xilinx}"
+# Vivado node-locked licences live in the host's ~/.Xilinx; RFSoC parts are not
+# covered by WebPACK, so base-overlay synthesis fails without this mount.
+XILINX_LICENSE_DIR="${XILINX_LICENSE_DIR:-${HOME}/.Xilinx}"
+# Project-local qemu / crosstool-ng installs that persist across containers.
 TOOLCHAIN_ROOT="${TOOLCHAIN_ROOT:-/home/wei/Ssd2T/rfsoc-v2.7/opt}"
+# sdbuild's build/ and output/ trees and the bitbake download cache. A
+# PetaLinux project is tens of GB per board, so these live on the big disk and
+# are mounted over the repo's (empty) pynq/sdbuild/build and output dirs.
+# PetaLinux bakes absolute paths into its projects: keep the container-side
+# paths fixed or existing projects break.
+BUILD_ROOT_HOST="${BUILD_ROOT_HOST:-/home/wei/Ssd2T/rfsoc-v2.7}"
+# images/ in the repo is a symlink to this directory; mount it at the same path
+# so the symlink resolves inside the container too.
+IMAGES_HOST="$(readlink -f "${REPO_ROOT}/images" 2>/dev/null || true)"
 
-# Create persistence dirs on the host so /opt toolchains survive container removal.
-mkdir -p "${TOOLCHAIN_ROOT}/qemu" "${TOOLCHAIN_ROOT}/crosstool-ng"
+mkdir -p "${BUILD_ROOT_HOST}/build" "${BUILD_ROOT_HOST}/output" \
+         "${BUILD_ROOT_HOST}/shared-dl" \
+         "${TOOLCHAIN_ROOT}/qemu" "${TOOLCHAIN_ROOT}/crosstool-ng"
 
-# If a container with this name already exists, exec into it instead of starting a new one.
-if docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
-    if ! docker ps --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
-        docker start "${CONTAINER_NAME}" >/dev/null
+DETACH=0
+[ "${1:-}" = "-d" ] && DETACH=1
+
+if ! docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
+    IMAGES_MOUNT=()
+    if [ -n "${IMAGES_HOST}" ] && [ "${IMAGES_HOST}" != "${REPO_ROOT}/images" ]; then
+        mkdir -p "${IMAGES_HOST}"
+        IMAGES_MOUNT=(-v "${IMAGES_HOST}:${IMAGES_HOST}")
     fi
-    exec docker exec -it "${CONTAINER_NAME}" /bin/bash -l
+    # --privileged + host net: sdbuild needs loop devices, binfmt_misc and
+    # network access. --init: Vivado's launch_runs forks workers that are
+    # reparented to PID 1; without a reaper they become zombies and
+    # wait_on_runs blocks forever.
+    docker run -d \
+        --name "${CONTAINER_NAME}" \
+        --hostname rfsoc-v2.7 \
+        --add-host rfsoc-v2.7:127.0.0.1 \
+        --init \
+        --privileged \
+        --net=host \
+        -v "${REPO_ROOT}:/home/pynq/RFSoC-PYNQ" \
+        -v "${XILINX_ROOT}:/opt/Xilinx" \
+        -v "${XILINX_LICENSE_DIR}:/home/pynq/.Xilinx" \
+        -v "${TOOLCHAIN_ROOT}/qemu:/opt/qemu" \
+        -v "${TOOLCHAIN_ROOT}/crosstool-ng:/opt/crosstool-ng" \
+        -v "${BUILD_ROOT_HOST}/build:/home/pynq/RFSoC-PYNQ/pynq/sdbuild/build" \
+        -v "${BUILD_ROOT_HOST}/output:/home/pynq/RFSoC-PYNQ/pynq/sdbuild/output" \
+        -v "${BUILD_ROOT_HOST}/shared-dl:/home/pynq/shared-dl" \
+        "${IMAGES_MOUNT[@]}" \
+        -w /home/pynq \
+        "${IMAGE_TAG}" sleep infinity >/dev/null
+elif ! docker ps --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
+    docker start "${CONTAINER_NAME}" >/dev/null
 fi
 
-# --privileged + host net: sdbuild needs loop devices, binfmt-misc, and apt/wget access.
-exec docker run -it \
-    --name "${CONTAINER_NAME}" \
-    --hostname rfsoc-v2.7 \
-    --privileged \
-    --net=host \
-    -v "${REPO_ROOT}:/home/pynq/RFSoC-PYNQ" \
-    -v "${ZCU216_REF}:/home/pynq/ZCU216-PYNQ:ro" \
-    -v "${XILINX_ROOT}:/opt/Xilinx" \
-    -v "${TOOLCHAIN_ROOT}/qemu:/opt/qemu" \
-    -v "${TOOLCHAIN_ROOT}/crosstool-ng:/opt/crosstool-ng" \
-    -w /home/pynq \
-    "${IMAGE_TAG}"
+# stage4 chroots into the aarch64 rootfs, which needs qemu binfmt_misc handlers
+# on the host kernel. They are lost on every reboot, so (re)register each time.
+"$(cd "$(dirname "$0")/.." && pwd)/register-binfmt.sh" "${CONTAINER_NAME}"
+
+if [ "${DETACH}" = 0 ]; then
+    exec docker exec -it "${CONTAINER_NAME}" /bin/bash -l
+fi
