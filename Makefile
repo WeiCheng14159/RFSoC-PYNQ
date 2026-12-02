@@ -117,7 +117,9 @@ merge_tics:
 
 .PHONY: install_base
 install_base:
-ifneq ($(wildcard $(BASE_OVERLAY_PATH)),)
+# Gitignored leftovers (a .Xil dir, board_files) can make base/ exist on a
+# version with no base design, so look for the design itself.
+ifneq ($(wildcard $(BASE_OVERLAY_PATH)/makefile),)
 	@if [ -d ${BASE_OVERLAY_PATH}/base ]; then \
 	    echo "ERROR: Vivado project ${BASE_OVERLAY_PATH}/base would be copied into the image;" \
 	         "run 'make -C ${BASE_OVERLAY_PATH} clean' first" >&2; exit 1; fi
