@@ -38,6 +38,14 @@ DETACH=0
 
 if ! docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
     IMAGES_MOUNT=()
+    # bsp/ and prebuilt/ may hold symlinks to large files kept on another disk;
+    # mount each target directory at the same path so the links resolve inside.
+    LINK_MOUNTS=()
+    for d in $(for f in "${REPO_ROOT}"/bsp/* "${REPO_ROOT}"/prebuilt/*; do
+                   [ -L "$f" ] && dirname "$(readlink -f "$f")"
+               done | sort -u); do
+        case "$d" in "${REPO_ROOT}"/*) ;; *) LINK_MOUNTS+=(-v "${d}:${d}:ro") ;; esac
+    done
     if [ -n "${IMAGES_HOST}" ] && [ "${IMAGES_HOST}" != "${REPO_ROOT}/images" ]; then
         mkdir -p "${IMAGES_HOST}"
         IMAGES_MOUNT=(-v "${IMAGES_HOST}:${IMAGES_HOST}")
@@ -62,6 +70,7 @@ if ! docker ps -a --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then
         -v "${BUILD_ROOT_HOST}/output:/home/pynq/RFSoC-PYNQ/pynq/sdbuild/output" \
         -v "${BUILD_ROOT_HOST}/shared-dl:/home/pynq/shared-dl" \
         "${IMAGES_MOUNT[@]}" \
+        "${LINK_MOUNTS[@]}" \
         -w /home/pynq \
         "${IMAGE_TAG}" sleep infinity >/dev/null
 elif ! docker ps --format '{{.Names}}' | grep -qx "${CONTAINER_NAME}"; then

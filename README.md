@@ -19,7 +19,7 @@ Each PYNQ release is built from its own branch of this repository, inside its ow
 | v3.1.1 | `image_v3.1.1` | 2024.1 | `docker/v3.1.1` (Ubuntu 22.04) |
 
 Switch versions with `git checkout <branch> && git submodule update --init --recursive`.
-Everything a build reads comes from this repository (the gitignored `bsp/`, `prebuilt/` and `overlays/` directories hold the large binaries) or from the Xilinx install.
+Everything a build reads comes from this repository (the gitignored `bsp/`, `prebuilt/` and `overlays/` directories hold the large binaries) or from the Xilinx install. Files in `bsp/` and `prebuilt/` may be symlinks to another disk: `run.sh` mounts their target directories into the container at the same path when it creates it (remove the container to pick up new targets).
 
 ## Image rebuilding steps
 
