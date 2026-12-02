@@ -11,11 +11,13 @@ for f in /etc/profile.d/*.sh; do source $f; done
 export HOME=/root
 export BOARD=${PYNQ_BOARD}
 export PYNQ_JUPYTER_NOTEBOOKS=/home/xilinx/jupyter_notebooks
-TAG_VERSION=v0.2.0
+# Pin to the release that was current when this v2.7 tree was cut
+# (2022-06); master now targets newer PYNQ.
+TAG_VERSION=v0.4.2
 
 cd /root
 if [ ! -d "/root/rfsoc_sam_build" ]; then
-	git clone https://github.com/strath-sdr/rfsoc_sam rfsoc_sam_build
+	git clone --depth 1 --branch ${TAG_VERSION} https://github.com/strath-sdr/rfsoc_sam rfsoc_sam_build
 fi
 cd /root/rfsoc_sam_build
 python3 -m pip install .
