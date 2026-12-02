@@ -70,5 +70,7 @@ done
 grep -E '^CONFIG_(rfdc|sdfec)' $R
 
 mkdir -p "$(dirname "${OUT}")"
+# petalinux-package bsp will not overwrite an existing BSP.
+rm -f "${OUT}"
 petalinux-package bsp -p "${WORK}/${NAME}" --output "${OUT}"
 ls -la "${OUT}"
