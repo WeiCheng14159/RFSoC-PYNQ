@@ -19,29 +19,9 @@ IMAGE := ${IMAGE_DIR}/${BOARD}-${VERSION}.img
 # exits non-zero when TERM is unset. Give sub-makes a usable TERM.
 export TERM ?= xterm
 
-# Standard PYNQ boards (the PYNQ-Z2) are built straight from the PYNQ
-# submodule's own boards/ directory, exactly as upstream PYNQ builds them: sdbuild
-# then treats them as in-tree boards and installs PYNQ's sdist untouched,
-# overlays included. Everything else comes from this repo's boards/.
-PYNQ_TREE_BOARDS    := Pynq-Z2
-ifneq ($(filter $(BOARD),$(PYNQ_TREE_BOARDS)),)
-BOARD_ROOT          := ${CURDIR}/pynq/boards
-# sdbuild's packages/pynq/pre.sh decides "in-tree board, install the sdist as
-# is" by comparing BOARDDIR with DEFAULT_BOARDDIR in its environment, but
-# sdbuild exports neither, so pass both: command-line variables are exported.
-SDBUILD_BOARDDIR    := BOARDDIR=${BOARD_ROOT} DEFAULT_BOARDDIR=${BOARD_ROOT}
-else
-BOARD_ROOT          := ${CURDIR}/boards
-SDBUILD_BOARDDIR    := BOARDDIR=${CURDIR}/boards
-endif
-BOARD_SPEC          := ${BOARD_ROOT}/${BOARD}/${BOARD}.spec
-spec_var             = $(strip $(shell sed -n 's/^$(1)_$(BOARD)[[:space:]]*:=[[:space:]]*//p' $(BOARD_SPEC) 2>/dev/null))
-BOARD_ARCH          := $(or $(call spec_var,ARCH),aarch64)
-BOARD_BSP           := $(call spec_var,BSP)
-
 # sdbuild v3.x reads the prebuilt artifacts straight out of prebuilt/ via
 # PYNQ_ROOTFS / PYNQ_SDIST, so these just have to land at the right names.
-PREBUILT_ROOTFS_DST := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_rootfs.${BOARD_ARCH}.tar.gz
+PREBUILT_ROOTFS_DST := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_rootfs.aarch64.tar.gz
 PREBUILT_SDIST_DST  := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_sdist.tar.gz
 
 # The PYNQ prebuilt tarballs live in the gitignored prebuilt/ directory at the
@@ -49,14 +29,12 @@ PREBUILT_SDIST_DST  := ${CURDIR}/pynq/sdbuild/prebuilt/pynq_sdist.tar.gz
 # RFSoC-PYNQ v3.1.1 builds on the PYNQ v3.1 rootfs (3.1.0) and sdist.
 PREBUILT_SRC_DIR    ?= ${CURDIR}/prebuilt
 PREBUILT_SDIST_SRC  := ${PREBUILT_SRC_DIR}/pynq-3.1.tar.gz
-PREBUILT_ROOTFS_aarch64 := jammy.aarch64.3.1.0.tar.gz
-PREBUILT_ROOTFS_arm     := jammy.arm.3.1.0.tar.gz
-PREBUILT_ROOTFS_SRC := ${PREBUILT_SRC_DIR}/${PREBUILT_ROOTFS_${BOARD_ARCH}}
+PREBUILT_ROOTFS_SRC := ${PREBUILT_SRC_DIR}/jammy.aarch64.3.1.0.tar.gz
 
 # The board BSPs are committed as symlinks into the gitignored bsp/ directory,
 # so test readability rather than $(wildcard): wildcard matches a symlink whose
 # target was never downloaded.
-BSP_DST             := ${BOARD_ROOT}/${BOARD}/${BOARD}.bsp
+BSP_DST             := ${CURDIR}/boards/${BOARD}/${BOARD}.bsp
 BSP_PRESENT         := $(shell test -r $(BSP_DST) && echo yes)
 BSP_TARGET_PATH     := $(shell readlink $(BSP_DST) 2>/dev/null)
 
@@ -66,7 +44,7 @@ BSP_TARGET_PATH     := $(shell readlink $(BSP_DST) 2>/dev/null)
 # build first clears boards/<BOARD>/base/base.{bit,hwh} -- they are gitignored,
 # so they survive branch switches and would otherwise leak one version's
 # bitstream into another version's image -- then installs the store's copy.
-BASE_OVERLAY_PATH   := ${BOARD_ROOT}/${BOARD}/base
+BASE_OVERLAY_PATH   := ${CURDIR}/boards/${BOARD}/base
 OVERLAY_STORE       := ${CURDIR}/overlays/${VERSION}/${BOARD}
 
 # ZCU208's base design instantiates xxv_ethernet (10G/25G Ethernet MAC+PCS),
@@ -93,13 +71,8 @@ checkenv_rfsocpynq:
 ifeq ($(BOARD),)
 	$(error Please set board variable BOARD when calling this Makefile)
 endif
-ifneq ($(BOARD_BSP),)
 ifneq ($(BSP_PRESENT),yes)
 	$(error $(BOARD) BSP not readable at $(BSP_DST) -> $(BSP_TARGET_PATH) - see README for download links)
-endif
-endif
-ifeq ($(wildcard $(BOARD_SPEC)),)
-	$(error No board spec at $(BOARD_SPEC))
 endif
 ifeq ($(wildcard $(PREBUILT_SDIST_SRC)),)
 	$(error PYNQ v3.1 sdist tarball not found at $(PREBUILT_SDIST_SRC))
@@ -132,14 +105,6 @@ ifneq ($(wildcard $(BASE_OVERLAY_PATH)/makefile),)
 ifeq ($(SKIP_BASE_OVERLAY),1)
 	@echo "Skipping ${BOARD} base overlay (SKIP_BASE_OVERLAY=1) - image ships without base.bit"
 else
-ifneq ($(filter $(BOARD),$(PYNQ_TREE_BOARDS)),)
-	@if [ ! -f ${OVERLAY_STORE}/base.bit ]; then \
-	    echo "Seeding ${OVERLAY_STORE} with the official ${BOARD} base overlay from the PYNQ sdist"; \
-	    mkdir -p ${OVERLAY_STORE} && \
-	    tar -xzf ${PREBUILT_SDIST_SRC} -C ${OVERLAY_STORE} --strip-components=4 --wildcards \
-	        '*/boards/${BOARD}/base/base.bit' '*/boards/${BOARD}/base/base.hwh'; \
-	fi
-endif
 	@if [ ! -f ${OVERLAY_STORE}/base.bit ]; then $(MAKE) base; fi
 	cp ${OVERLAY_STORE}/base.bit ${OVERLAY_STORE}/base.hwh ${BASE_OVERLAY_PATH}/
 endif
@@ -158,14 +123,14 @@ base:
 	$(MAKE) -C ${BASE_OVERLAY_PATH} clean
 
 ${IMAGE}:
-	$(MAKE) -C ${CURDIR}/pynq/sdbuild ${SDBUILD_BOARDDIR} BOARDS=${BOARD}
+	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD}
 	@mkdir -p ${IMAGE_DIR}
 	mv ${CURDIR}/pynq/sdbuild/output/${BOARD}-${VERSION}.img ${IMAGE}
 
 pynqremote:
-	$(MAKE) -C ${CURDIR}/pynq/sdbuild pynqremote ${SDBUILD_BOARDDIR} BOARDS=${BOARD}
+	$(MAKE) -C ${CURDIR}/pynq/sdbuild pynqremote BOARDDIR=${CURDIR}/boards BOARDS=${BOARD}
 
 .PHONY: clean
 clean:
-	$(MAKE) -C ${CURDIR}/pynq/sdbuild ${SDBUILD_BOARDDIR} BOARDS=${BOARD} clean
+	$(MAKE) -C ${CURDIR}/pynq/sdbuild BOARDDIR=${CURDIR}/boards BOARDS=${BOARD} clean
 	rm -f ${PREBUILT_SDIST_DST} ${PREBUILT_ROOTFS_DST} ${IMAGE}
