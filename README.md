@@ -1,6 +1,6 @@
 ![pynq_logo](https://github.com/Xilinx/PYNQ/raw/master/logo.png)
 
-This repository contains the source code and build scripts for the RFSoC-PYNQ base designs and SD card images for the **ZCU111, ZCU208, ZCU216 and RFSoC4x2**, and builds PYNQ images for the **PYNQ-Z2** from the same branches.
+This repository contains the source code and build scripts for the RFSoC-PYNQ base designs and SD card images for the **ZCU111, ZCU208, ZCU216 and RFSoC4x2**.
 
 **This branch (`image_v3.0.1`) builds PYNQ v3.0.1 images** with Vivado, Vitis and PetaLinux 2022.1.
 
@@ -33,14 +33,12 @@ Everything a build reads comes from this repository (the gitignored `bsp/`, `pre
 	| ZCU208 | `xilinx-zcu208-v2022.1-04191534.bsp` | [link](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu208-v2022.1-04191534.bsp) |
 	| ZCU216 | `xilinx-zcu216-v2022.1-04191534.bsp` | [link](https://www.xilinx.com/member/forms/download/xef.html?filename=xilinx-zcu216-v2022.1-04191534.bsp) |
 	| RFSoC4x2 | `RFSoC4x2_2022_1.bsp` | [link](https://github.com/RealDigitalOrg/RFSoC4x2-BSP/blob/master/bsp_releases/RFSoC4x2_2022_1.bsp?raw=true) |
-	| Pynq-Z2 | none needed | - |
 
 3. **Put the PYNQ prebuilt rootfs and sdist in `prebuilt/`:**
 
 	```bash
 	mkdir -p prebuilt
 	wget https://bit.ly/pynq_aarch64_v3_0_1 -O prebuilt/jammy.aarch64.3.0.1.tar.gz
-	wget https://download.amd.com/opendownload/xlnx/jammy.arm.3.0.1.gz -O prebuilt/jammy.arm.3.0.1.gz      # PYNQ-Z2 (32-bit ARM) only
 	wget https://github.com/Xilinx/PYNQ/releases/download/v3.0.1/pynq-3.0.1.tar.gz -O prebuilt/pynq-3.0.1.tar.gz
 	```
 
@@ -49,15 +47,11 @@ Everything a build reads comes from this repository (the gitignored `bsp/`, `pre
 5. **Build an image:**
 
 	```bash
-	docker/v3.0.1/build-image.sh <BOARD>       # ZCU111, ZCU208, ZCU216, RFSoC4x2 or Pynq-Z2
+	docker/v3.0.1/build-image.sh <BOARD>       # ZCU111, ZCU208, ZCU216 or RFSoC4x2
 	```
 
 	This starts the `rfsoc-pynq-v3.0` container (`docker/v3.0.1/run.sh` gives an interactive shell in it), sources the 2022.1 tools and runs `make BOARD=<BOARD>`. The finished image is written to `images/<BOARD>-3.0.1.img`.
 	The PetaLinux build trees (tens of GB per board), the bitbake download cache and the build logs live outside the repo, under `BUILD_ROOT_HOST` (default `/home/wei/Ssd2T/rfsoc-v3.0`). `images/` is meant to be a symlink to a large disk.
-
-## PYNQ-Z2
-
-The PYNQ-Z2 is one of PYNQ's own boards, so it is built from the pynq submodule's `boards/Pynq-Z2` exactly as upstream PYNQ builds it: it needs no BSP (sdbuild generates one from the board's `petalinux_bsp/hardware_project` with Vivado), uses the 32-bit ARM rootfs above, and installs the official PYNQ sdist with its `base` and `logictools` overlays. Its base overlay store, `overlays/3.0.1/Pynq-Z2/`, is filled from that sdist on the first build.
 
 ## Base overlays
 
@@ -69,7 +63,6 @@ Bitstreams are build products, so they are not committed. Each build looks for `
 | ZCU208 | `boards/ZCU208/base`, but it needs a paid xxv_ethernet licence; built without it by default |
 | ZCU216 | none - no PYNQ base overlay exists for this board |
 | RFSoC4x2 | `boards/RFSoC4x2/base` (needs the free cmac_usplus licence) |
-| Pynq-Z2 | the official PYNQ v3.0.1 `base` overlay, taken from the sdist |
 
 Boards without a base overlay boot through the FPGA manager; load your own design with `pynq.Overlay`.
 
