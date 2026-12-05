@@ -57,6 +57,101 @@ Everything a build reads comes from this repository (the gitignored `bsp/`, `pre
 	This starts the `rfsoc-pynq-v3.1` container (`docker/v3.1.1/run.sh` gives an interactive shell in it), sources the 2024.1 tools and runs `make BOARD=<BOARD>`. The finished image is written to `images/<BOARD>-3.1.1.img`.
 	The PetaLinux build trees (tens of GB per board), the bitbake download cache and the build logs live outside the repo, under `BUILD_ROOT_HOST` (default `/home/wei/Ssd2T/rfsoc-v3.1`). `images/` is meant to be a symlink to a large disk.
 
+## USB WiFi dongles (`feat-wifi` branch)
+
+This branch adds USB WiFi dongle support to the v3.1.1 images of all four boards. Plug the dongle into a USB port that runs in host mode. On the ZCU111, ZCU208 and ZCU216 the first USB controller is configured as a host, so use the board's USB 3.0 port (with an adapter if the connector does not take a USB-A plug). On the RFSoC4x2 use the port served by the second USB controller: the first controller is in device mode and carries the board's USB network/gadget link. Dongles that draw a lot of current work best behind a powered hub.
+
+**What the image adds.** A kernel config fragment, `rfsoc-wifi.cfg`, sits in each board's `petalinux_bsp/meta-user/recipes-kernel/linux/linux-xlnx/` and is listed in that directory's `linux-xlnx_%.bbappend`. It builds the mainline Linux 6.6 drivers below as modules, and udev loads them when a dongle is plugged in. A `wifi_dongle` image package (`boards/common/packages/wifi_dongle`, linked from each board's `packages/`) adds four Realtek firmware files that Ubuntu 22.04's `linux-firmware` lacks, pinned by commit and SHA-256. It also installs `usb-modeswitch`, which switches dongles that first appear as a "driver CD" into WiFi mode.
+
+**Supported chipsets.** These are the chipsets whose in-kernel drivers are built and whose firmware is in the image. The list comes from the drivers' USB ID tables and has not been tested on hardware dongle by dongle. Products often change chipset between hardware revisions, so go by the vendor:product ID that `lsusb` shows rather than the product name.
+
+| Chipset | Driver | Example dongles |
+| ------- | ------ | --------------- |
+| Realtek RTL8811CU / RTL8821CU | `rtw88_8821cu` | TP-Link Archer T2U Nano/Plus, many "AC600" sticks |
+| Realtek RTL8812BU / RTL8822BU | `rtw88_8822bu` | TP-Link Archer T3U / T4U v3, ASUS USB-AC53 Nano, D-Link DWA-181/182 |
+| Realtek RTL8812CU / RTL8822CU | `rtw88_8822cu` | newer AC1200 sticks |
+| Realtek RTL8723DU | `rtw88_8723du` | WiFi + Bluetooth nano sticks (WiFi only) |
+| Realtek RTL8188EU(S), RTL8192EU, RTL8723AU/BU, RTL8188FU, RTL8192FU, RTL8710BU (RTL8188GU) | `rtl8xxxu` | TP-Link TL-WN725N v2/v3, TL-WN722N v2/v3, TL-WN823N v2/v3, cheap "150 Mbps" nano sticks |
+| Realtek RTL8188CUS / RTL8192CU | `rtl8192cu` | Edimax EW-7811Un (v1), TP-Link TL-WN723N |
+| Realtek RTL8187 | `rtl8187` | Alfa AWUS036H |
+| MediaTek MT7601U | `mt7601u` | cheap 150 Mbps nano sticks |
+| MediaTek MT7610U / MT7650U | `mt76x0u` | TP-Link Archer T2UH, ASUS USB-AC51, Edimax EW-7711UAC |
+| MediaTek MT7612U | `mt76x2u` | Alfa AWUS036ACM, Netgear A6210, ASUS USB-AC55 |
+| MediaTek MT7921AU | `mt7921u` | Netgear A8000, Alfa AWUS036AXML |
+| MediaTek MT7663U | `mt7663u` | a few AC1200 sticks |
+| Ralink RT2870 / RT3070 / RT3072 / RT5370 / RT5372 / RT5572 | `rt2800usb` | Alfa AWUS036NH, Panda PAU05/PAU06, RT5370 nano sticks |
+| Ralink RT2571W / RT2573 / RT2671, RT2570 | `rt73usb`, `rt2500usb` | old 802.11g sticks |
+| Atheros AR9271 / AR7010 | `ath9k_htc` | Alfa AWUS036NHA, TP-Link TL-WN722N v1, Netgear WNA1100 |
+| Atheros AR9170 | `carl9170` | Netgear WNDA3100 v1 |
+| Broadcom BCM43143 / 43236 / 43242 / 43569 / 4373 | `brcmfmac` | rare OEM dongles |
+| ZyDAS ZD1211 / ZD1211B | `zd1211rw` | old 802.11g sticks |
+
+**Not supported** (no driver in Linux 6.6; they would need out-of-tree modules, which these images do not build):
+
+- Realtek RTL8812AU, RTL8811AU, RTL8821AU, RTL8814AU (Alfa AWUS036ACH, TP-Link Archer T4U v1/T9UH)
+- Realtek RTL8852AU, RTL8852BU, RTL8832BU, RTL8852CU (most USB WiFi 6 sticks; `rtw89` has no USB support in 6.6)
+- MediaTek MT7925U and newer WiFi 6E/7 sticks
+- Realtek RTL8192DU and RTL8814BU
+
+The rtl8xxxu option for untested devices is left off, because most of the IDs it adds belong to RTL8188CUS/RTL8192CU dongles that `rtl8192cu` already drives. A few rarer RTL8192CU-class IDs are therefore unbound.
+
+**Check that the dongle is detected.** Open a root shell (a Jupyter terminal, or `ssh xilinx@<board>` followed by `sudo -i`) and run:
+
+```bash
+lsusb                       # the dongle's vendor:product ID
+dmesg | tail -n 40          # driver and firmware messages
+iw dev                      # should list wlan0
+```
+
+If there is no `wlan0`, look in `dmesg` for "firmware: failed to load", or for a `usb-storage` "CD-ROM" device that did not switch. The image uses classic interface names, so the first dongle is `wlan0`; a dongle that is unplugged and plugged back in may return as `wlan1`.
+
+**Set the country first.** The radio starts in the restrictive world regulatory domain, in which many 5 GHz channels are passive, so 5 GHz networks may be missing or refuse to connect. Set your own country code each boot:
+
+```bash
+iw reg set US               # use your ISO country code
+iw reg get
+```
+
+**Connect with PYNQ** (as root, for example from a Jupyter notebook):
+
+```python
+import os
+from pynq.lib.wifi import Wifi
+
+os.system('iw reg set US')                  # your country code
+port = Wifi()                               # finds wlan0, else the first wl* interface
+port.connect('MySSID', 'MyPassphrase', auto=False, force=True)
+print(os.popen('ip -4 addr show ' + port.wifi_port).read())
+```
+
+`Wifi.connect()` writes `/etc/network/interfaces.d/wlan0` and runs `ifup`, which starts `wpa_supplicant` and DHCP. It handles WPA/WPA2-PSK and open networks. `auto=True` brings WiFi up at every boot, but if the dongle is then missing, the boot waits for the network and `networking.service` fails. `port.reset()` disconnects; it kills every `wpa_supplicant` and deletes `/etc/network/interfaces.d/wl*`.
+
+**Connect without PYNQ.** The image manages networking with ifupdown (`/etc/network/interfaces.d/`). netplan, NetworkManager and systemd-networkd are not the configured path (`/etc/netplan` is empty and NetworkManager is not installed), so do not mix them with ifupdown. Do not unmask `wpa_supplicant.service`: ifupdown starts its own `wpa_supplicant` per interface. For WPA3-SAE, WPA-Enterprise or other setups that `pynq.lib.wifi` cannot express, write a `wpa_supplicant` configuration and point ifupdown at it:
+
+```bash
+cat > /etc/wpa_supplicant/wlan0.conf <<'EOF'
+ctrl_interface=/run/wpa_supplicant
+country=US
+network={
+    ssid="MySSID"
+    psk="MyPassphrase"
+    key_mgmt=WPA-PSK SAE
+    ieee80211w=1
+}
+EOF
+cat > /etc/network/interfaces.d/wlan0 <<'EOF'
+iface wlan0 inet dhcp
+    wpa-conf /etc/wpa_supplicant/wlan0.conf
+    metric 600
+EOF
+ifup wlan0
+iw dev wlan0 link; ip -4 addr show wlan0
+```
+
+`ifdown wlan0` disconnects. Add an `auto wlan0` line to the stanza to connect at boot. The `metric 600` line makes the wired `eth0` the preferred route when both are connected.
+
+**Troubleshooting.** There is no `rfkill` tool in the image; a soft-blocked radio can be cleared by writing `0` to its `/sys/class/rfkill/rfkill*/soft` file. If a dongle is claimed by the wrong one of two drivers, blacklist the other in `/etc/modprobe.d/`.
+
 ## Base overlays
 
 Bitstreams are build products, so they are not committed. Each build looks for `overlays/3.1.1/<BOARD>/base.{bit,hwh}` and copies it into `boards/<BOARD>/base/`; if it is missing, the build runs Vivado to make it (`make BOARD=<BOARD> base`) and files the result in `overlays/`. A bitstream built on another Vivado machine can simply be dropped into `overlays/3.1.1/<BOARD>/`. Pass `SKIP_BASE_OVERLAY=1` to build an image without the base overlay.

@@ -14,3 +14,4 @@ FPGA_MANAGER_ZCU216 := 1
 # against a base overlay, and ZCU216 has none.
 STAGE4_PACKAGES_ZCU216 := pynq ethernet xrt xrfclk xrfdc xsdfec
 STAGE4_PACKAGES_ZCU216 += smbus2 tics
+STAGE4_PACKAGES_ZCU216 += wifi_dongle
